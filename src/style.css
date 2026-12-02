@@ -462,3 +462,69 @@ body.light-theme .nav a:hover {
 body.light-theme .grid-item p {
     color: #000;
 }
+/* ===== ЛР 8: РАСПИСАНИЕ ===== */
+.tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.tab {
+    padding: 10px 15px;
+    background: var(--color-bg-light);
+    border: 1px solid var(--color-main);
+    color: var(--color-text);
+    cursor: pointer;
+    border-radius: 6px;
+    transition: 0.3s;
+}
+
+.tab.active, .tab:hover {
+    background: var(--color-main);
+    color: var(--color-accent);
+}
+
+.schedule-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 20px;
+}
+
+.schedule-card {
+    background: var(--color-bg-light);
+    border-left: 6px solid var(--color-main);
+    border-radius: 8px;
+    padding: 15px;
+    position: relative;
+    box-shadow: var(--shadow-long);
+}
+
+.schedule-card h3 { margin: 0 0 5px; font-size: 1.2rem; }
+.schedule-card .time { font-weight: bold; color: #ffd700; margin-bottom: 10px; }
+.schedule-card .details { font-size: 0.9rem; color: #ccc; margin-bottom: 10px; }
+
+.card-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.btn-edit { background: #f0ad4e; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+.btn-delete { background: #d9534f; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+
+/* Модальное окно */
+.modal {
+    border: 2px solid var(--color-main);
+    border-radius: 10px;
+    background: var(--color-bg);
+    color: var(--color-text);
+    padding: 20px;
+    width: 90%;
+    max-width: 400px;
+}
+.modal::backdrop { background: rgba(0,0,0,0.7); }
+.modal form { display: flex; flex-direction: column; gap: 10px; }
+.modal input, .modal select { width: 100%; padding: 8px; background: var(--color-input-bg); color: white; border: 1px solid var(--color-main); border-radius: 4px;}
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 15px; }
+.btn-cancel { background: #555; }

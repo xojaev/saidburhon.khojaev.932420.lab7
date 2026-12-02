@@ -43,7 +43,71 @@
             <button id="delete-last" class="btn">Удалить последний</button>
             <button id="toggle-list" class="btn">Скрыть/Показать список</button>
         </div>
+    <!-- ЛР 8: Расписание занятий -->
+<section id="schedule-section">
+    <h2>Расписание занятий</h2>
+    
+    <!-- Табы (дни недели) -->
+    <div class="tabs" id="day-tabs">
+        <button class="tab active" data-day="Понедельник">Пн</button>
+        <button class="tab" data-day="Вторник">Вт</button>
+        <button class="tab" data-day="Среда">Ср</button>
+        <button class="tab" data-day="Четверг">Чт</button>
+        <button class="tab" data-day="Пятница">Пт</button>
+        <button class="tab" data-day="Суббота">Сб</button>
+    </div>
 
+    <!-- Кнопка добавления -->
+    <button id="add-class-btn" class="btn" style="margin-bottom: 20px;">+ Добавить занятие</button>
+
+    <!-- Контейнер для карточек расписания -->
+    <div id="schedule-grid" class="schedule-grid">
+        <!-- Сюда JS будет рендерить карточки -->
+    </div>
+</section>
+
+<!-- Модальное окно для создания/редактирования -->
+<dialog id="class-modal" class="modal">
+    <form id="class-form" method="dialog">
+        <h3 id="modal-title">Добавить занятие</h3>
+        <input type="hidden" id="class-id">
+        
+        <label>Предмет:</label>
+        <input type="text" id="subject" required>
+
+        <label>Преподаватель:</label>
+        <input type="text" id="teacher" required>
+
+        <label>Аудитория:</label>
+        <input type="text" id="room" required>
+
+        <label>День недели:</label>
+        <select id="day" required>
+            <option value="Понедельник">Понедельник</option>
+            <option value="Вторник">Вторник</option>
+            <option value="Среда">Среда</option>
+            <option value="Четверг">Четверг</option>
+            <option value="Пятница">Пятница</option>
+            <option value="Суббота">Суббота</option>
+        </select>
+
+        <div style="display: flex; gap: 10px;">
+            <div>
+                <label>Начало:</label>
+                <input type="time" id="start_time" required>
+            </div>
+            <div>
+                <label>Конец:</label>
+                <input type="time" id="end_time" required>
+            </div>
+        </div>
+
+        <div class="modal-actions">
+            <button type="button" id="close-modal" class="btn btn-cancel">Отмена</button>
+            <button type="submit" class="btn">Сохранить</button>
+        </div>
+    </form>
+</dialog>
         
         <div id="gadget-list" class="gadget-grid">
         
@@ -181,6 +245,6 @@
         });
     }
     </script>
-
+    <script src="schedule.js"></script>
 </body>
 </html>
