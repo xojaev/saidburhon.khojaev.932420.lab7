@@ -1,94 +1,68 @@
 const express = require('express');
 const path = require('path');
-const sqlite3 = require('sqlite3').verbose(); // 1. Подключаем SQLite
+const sqlite3 = require('sqlite3').verbose();
 
 const app = express();
 const PORT = 3000;
 
-
 app.use(express.json());
-
-
 app.use(express.static(path.join(__dirname, '../src')));
 app.use('/img', express.static(path.join(__dirname, '../img')));
-app.use(express.static(__dirname)); 
+app.use(express.static(__dirname));
 
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, '../src', 'lab2.html'));
-});
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, '../src', 'lab2.html')));
+app.get('/about', (req, res) => res.send('<h1>О себе</h1><p>Привет!</p><a href="/">На главную</a>'));
+app.get('/api/status', (req, res) => res.json({ status: 'ok' }));
 
-app.get('/about', (req, res) => {
-    res.send('<h1>О себе</h1><p>Привет! Я техногик и обзорщик гаджетов. Это страница /about.</p><a href="/">На главную</a>');
-});
-
-app.get('/api/status', (req, res) => {
-    res.json({ status: 'ok', message: 'Сервер работает' });
-});
-
-const currencyData = {
-    USD: [90, 91, 92, 93, 94, 95, 96],
-    EUR: [98, 99, 100, 101, 102, 101, 100],
-    CNY: [12, 12.5, 13, 13.2, 13.5, 13.8, 14]
-};
-
+// --- ВАЛЮТЫ (ЛР 6) ---
+const currencyData = { USD: [90, 91, 92], EUR: [98, 99, 100] };
 app.get('/api/rates/:currency', (req, res) => {
-    const currency = req.params.currency.toUpperCase();
+    const c = req.params.currency.toUpperCase();
+    if (currencyData[c]) {
+        const rates = currencyData[c];
+        res.json({ currency: c, rates, avg: Number((rates.reduce((a, b) => a + b, 0) / rates.length).toFixed(2)) });
+    } else res.status(404).json({ error: 'Валюта не поддерживается' });
+});
+
+// ==========================================
+// БАЗА ДАННЫХ (ТИКЕТЫ ИЗ ЛР 7 + РАСПИСАНИЕ ИЗ ЛР 8)
+// ==========================================
+const db = new sqlite3.Database('./database.db');
+
+db.serialize(() => {
+    // Таблица билетов (ЛР 7)
+    db.run(`CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, type TEXT, price REAL, remaining INTEGER)`);
     
-    if (currencyData[currency]) {
-        const rates = currencyData[currency];
-        const avg = rates.reduce((sum, rate) => sum + rate, 0) / rates.length;
-        
-        res.json({
-            currency: currency,
-            rates: rates,
-            avg: Number(avg.toFixed(2))
-        });
-    } else {
-        res.status(404).json({ error: 'Валюта не поддерживается' });
-    }
-});
-
-
-
-// 2. Создаем файл базы данных
-const db = new sqlite3.Database('./tickets.db', (err) => {
-    if (err) console.error("Ошибка подключения к БД:", err.message);
-    else console.log("Подключено к базе данных SQLite.");
-});
-
-
-db.run(`
-    CREATE TABLE IF NOT EXISTS tickets (
+    // Таблица расписания (ЛР 8)
+    db.run(`CREATE TABLE IF NOT EXISTS schedule (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        event_id INTEGER NOT NULL,
-        type TEXT NOT NULL,
-        price REAL NOT NULL,
-        remaining INTEGER NOT NULL
-    )
-`, (err) => {
-    if (err) console.error(err.message);
-    
-    db.get("SELECT COUNT(*) as count FROM tickets", (err, row) => {
-        if (row.count === 0) {
-            const insert = `INSERT INTO tickets (event_id, type, price, remaining) VALUES (?, ?, ?, ?)`;
-            db.run(insert, [7, 'general', 1500, 50]);
-            db.run(insert, [7, 'vip', 5000, 10]);
-            db.run(insert, [8, 'general', 2000, 100]);
-            console.log("Тестовые билеты добавлены в БД.");
-        }
-    });
+        subject TEXT NOT NULL,
+        teacher TEXT NOT NULL,
+        room TEXT NOT NULL,
+        day TEXT NOT NULL,
+        start_time TEXT NOT NULL,
+        end_time TEXT NOT NULL
+    )`);
 });
 
+// --- API БИЛЕТОВ (сокращенно) ---
+app.get('/api/tickets', (req, res) => db.all("SELECT * FROM tickets", [], (err, rows) => res.json(rows)));
 
-app.get('/api/tickets', (req, res) => {
-    const eventId = req.query.event_id;
-    let sql = "SELECT * FROM tickets";
+// ==========================================
+// API РАСПИСАНИЯ (ЛР 8)
+// ==========================================
+
+// 1. GET: Получить расписание (с фильтром по дню)
+app.get('/api/schedule', (req, res) => {
+    const day = req.query.day;
+    let sql = "SELECT * FROM schedule";
     let params = [];
-
-    if (eventId) {
-        sql += " WHERE event_id = ?";
-        params.push(eventId);
+    
+    if (day) {
+        sql += " WHERE day = ?";
+        params.push(day);
     }
+    sql += " ORDER BY start_time ASC"; // Сортируем по времени
 
     db.all(sql, params, (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
@@ -96,68 +70,53 @@ app.get('/api/tickets', (req, res) => {
     });
 });
 
+// 2. POST: Добавить занятие (с валидацией времени)
+app.post('/api/schedule', (req, res) => {
+    const { subject, teacher, room, day, start_time, end_time } = req.body;
 
-app.post('/api/tickets', (req, res) => {
-    const { event_id, type, price, remaining } = req.body;
-    
-    if (!event_id || !type || !price || !remaining) {
-        return res.status(400).json({ error: "Не все поля заполнены" });
+    // Валидация: все поля заполнены
+    if (!subject || !teacher || !room || !day || !start_time || !end_time) {
+        return res.status(400).json({ error: "Все поля обязательны" });
     }
 
-    const sql = `INSERT INTO tickets (event_id, type, price, remaining) VALUES (?, ?, ?, ?)`;
-    db.run(sql, [event_id, type, price, remaining], function(err) {
-        if (err) return res.status(500).json({ error: err.message });
-        res.status(201).json({ id: this.lastID, message: "Билет создан" });
-    });
-});
+    // Валидация: start < end (сравнение строк работает для формата HH:MM)
+    if (start_time >= end_time) {
+        return res.status(400).json({ error: "Время начала должно быть раньше времени окончания" });
+    }
 
+    // Проверка на пересечение времени (базовая)
+    db.get("SELECT * FROM schedule WHERE day = ? AND room = ? AND ((start_time < ? AND end_time > ?) OR (start_time < ? AND end_time > ?))", 
+    [day, room, end_time, start_time, end_time, start_time], (err, row) => {
+        if (row) return res.status(400).json({ error: "В это время аудитория занята другим предметом!" });
 
-app.put('/api/tickets/:id/buy', (req, res) => {
-    const ticketId = req.params.id;
-    const countToBuy = req.body.count || 1;
-
-    db.serialize(() => {
-        db.run("BEGIN TRANSACTION");
-
-        db.get("SELECT remaining FROM tickets WHERE id = ?", [ticketId], (err, row) => {
-            if (err || !row) {
-                db.run("ROLLBACK");
-                return res.status(404).json({ error: "Билет не найден" });
-            }
-
-            const newRemaining = row.remaining - countToBuy;
-
-            
-            if (newRemaining < 0) {
-                db.run("ROLLBACK"); 
-                return res.status(400).json({ 
-                    error: `Недостаточно билетов. В наличии: ${row.remaining}` 
-                });
-            }
-
-            db.run("UPDATE tickets SET remaining = ? WHERE id = ?", [newRemaining, ticketId], (err) => {
-                if (err) {
-                    db.run("ROLLBACK");
-                    return res.status(500).json({ error: err.message });
-                }
-                db.run("COMMIT");
-                res.json({ message: "Покупка успешна", remaining: newRemaining });
-            });
+        const sql = `INSERT INTO schedule (subject, teacher, room, day, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)`;
+        db.run(sql, [subject, teacher, room, day, start_time, end_time], function(err) {
+            if (err) return res.status(500).json({ error: err.message });
+            res.status(201).json({ id: this.lastID, message: "Занятие добавлено" });
         });
     });
 });
 
-
-app.delete('/api/tickets/:id', (req, res) => {
+// 3. PUT: Обновить занятие (например, перенести кабинет)
+app.put('/api/schedule/:id', (req, res) => {
+    const { subject, teacher, room, day, start_time, end_time } = req.body;
     const id = req.params.id;
-    db.run("DELETE FROM tickets WHERE id = ?", [id], function(err) {
+
+    if (start_time >= end_time) return res.status(400).json({ error: "Неверное время" });
+
+    const sql = `UPDATE schedule SET subject=?, teacher=?, room=?, day=?, start_time=?, end_time=? WHERE id=?`;
+    db.run(sql, [subject, teacher, room, day, start_time, end_time, id], function(err) {
         if (err) return res.status(500).json({ error: err.message });
-        if (this.changes === 0) return res.status(404).json({ error: "Билет не найден" });
-        res.json({ message: "Билет удален" });
+        res.json({ message: "Занятие обновлено" });
     });
 });
 
-
-app.listen(PORT, () => {
-    console.log(`Сервер запущен: http://localhost:${PORT}`);
+// 4. DELETE: Удалить занятие
+app.delete('/api/schedule/:id', (req, res) => {
+    db.run("DELETE FROM schedule WHERE id = ?", [req.params.id], function(err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: "Занятие удалено" });
+    });
 });
+
+app.listen(PORT, () => console.log(`Сервер запущен: http://localhost:${PORT}`));
